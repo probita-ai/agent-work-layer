@@ -416,7 +416,7 @@ The manager MAY record the task's id in the order's `metadata.a2a_task_id`, as e
 |---|---|---|---|---|---|---|---|
 | A2A | `submitted` | `working` | `input-required` | `completed` | `rejected` | `failed` | `canceled` |
 
-Staged effects are unchanged: the worker's gateway (§9.1) holds them, the report lists them, and an approving review chooses which run. The reference implementation is `agent-work-layer/a2a`, with a runnable example in `examples/a2a.ts`.
+Staged effects are unchanged: the worker's gateway (§9.1) holds them, the report lists them, and an approving review chooses which run. The reference implementation is `agent-work-layer/a2a`, with a runnable example in `examples/a2a.ts`; the Python package has the same helpers in `agent_work_layer.a2a`.
 
 ## 10. Security
 

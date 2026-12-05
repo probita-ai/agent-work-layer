@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-work-layer"
-version = "0.6.0"
-description = "Work Orders and Work Reports for AI agents: Pydantic models and the spec's validation rules."
+version = "0.7.0"
+description = "Work Orders and Work Reports for AI agents: Pydantic models, the spec's validation rules and the A2A binding."
 readme = "README.md"
 license = "Apache-2.0"
 authors = [{ name = "Probita" }]

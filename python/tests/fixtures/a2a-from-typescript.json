@@ -1,0 +1,227 @@
+{
+  "parts": [
+    {
+      "kind": "data",
+      "data": {
+        "spec": "awl/work-order@0.1",
+        "id": "wo_risk_0001",
+        "created_at": "2026-10-09T09:00:00Z",
+        "from": "agent:analyst-manager",
+        "to": "agent:filings-researcher",
+        "goal": "Summarize the main credit risk factors for Example Corp from its latest annual report.",
+        "criteria": [
+          {
+            "id": "c1",
+            "text": "Lists at least three risk factors, each quoted from the filing"
+          },
+          {
+            "id": "c2",
+            "text": "States total debt and the fiscal year it is reported for"
+          }
+        ],
+        "budget": {
+          "usd": 2,
+          "tool_calls": 20
+        },
+        "deadline": "2026-10-09T12:00:00Z",
+        "tools": [
+          "filings/*",
+          "calc/ratio"
+        ],
+        "inputs": {
+          "issuer": "Example Corp"
+        },
+        "output_schema": {
+          "type": "object",
+          "required": [
+            "risk_factors",
+            "total_debt"
+          ],
+          "properties": {
+            "risk_factors": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+                "type": "string"
+              }
+            },
+            "total_debt": {
+              "type": "object",
+              "required": [
+                "amount",
+                "currency",
+                "fiscal_year"
+              ]
+            }
+          }
+        }
+      },
+      "metadata": {
+        "mediaType": "application/vnd.awl.work-order+json"
+      }
+    },
+    {
+      "kind": "text",
+      "text": "Please take this order."
+    },
+    {
+      "kind": "data",
+      "data": {
+        "spec": "awl/work-report@0.1",
+        "order_id": "wo_risk_0001",
+        "from": "agent:filings-researcher",
+        "status": "done",
+        "result": {
+          "summary": "Three main risks: refinancing, customer concentration, FX exposure. Total debt 1.2B USD for FY2025.",
+          "output": {
+            "risk_factors": [
+              "Refinancing of 2027 notes",
+              "Top 3 customers are 41% of revenue",
+              "Unhedged EUR exposure"
+            ],
+            "total_debt": {
+              "amount": 1200000000,
+              "currency": "USD",
+              "fiscal_year": 2025
+            }
+          }
+        },
+        "evidence": [
+          {
+            "criterion": "c1",
+            "type": "tool_call",
+            "ref": "filings/get_section#call-3",
+            "note": "Item 1A, pages 14-17"
+          },
+          {
+            "criterion": "c2",
+            "type": "citation",
+            "ref": "filings/get_section#call-5",
+            "note": "Note 9, Debt"
+          }
+        ],
+        "cost": {
+          "usd": 0.84,
+          "tool_calls": 7
+        },
+        "started_at": "2026-10-09T09:02:00Z",
+        "finished_at": "2026-10-09T09:11:00Z",
+        "tools_used": [
+          "filings/search",
+          "filings/get_section"
+        ],
+        "attempt": 1
+      },
+      "metadata": {
+        "mediaType": "application/vnd.awl.work-report+json"
+      }
+    },
+    {
+      "kind": "data",
+      "data": {
+        "order_id": "wo_risk_0001",
+        "decision": "rework",
+        "reason": "Cite the debt note"
+      },
+      "metadata": {
+        "mediaType": "application/vnd.awl.review+json"
+      }
+    },
+    {
+      "kind": "data",
+      "data": {
+        "order_id": "wo_risk_0001",
+        "decision": "approve",
+        "effects": [
+          "gmail/send#4"
+        ]
+      },
+      "metadata": {
+        "mediaType": "application/vnd.awl.review+json"
+      }
+    }
+  ],
+  "statuses": {
+    "offered": {
+      "state": "submitted",
+      "metadata": {
+        "awl/state": "offered",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "accepted": {
+      "state": "working",
+      "metadata": {
+        "awl/state": "accepted",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "working": {
+      "state": "working",
+      "metadata": {
+        "awl/state": "working",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "blocked": {
+      "state": "input-required",
+      "metadata": {
+        "awl/state": "blocked",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "submitted": {
+      "state": "input-required",
+      "metadata": {
+        "awl/state": "submitted",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "approved": {
+      "state": "completed",
+      "metadata": {
+        "awl/state": "approved",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "declined": {
+      "state": "rejected",
+      "metadata": {
+        "awl/state": "declined",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "expired": {
+      "state": "failed",
+      "metadata": {
+        "awl/state": "expired",
+        "awl/order": "wo_risk_0001"
+      }
+    },
+    "cancelled": {
+      "state": "canceled",
+      "metadata": {
+        "awl/state": "cancelled",
+        "awl/order": "wo_risk_0001"
+      }
+    }
+  },
+  "agent_card_extension": {
+    "uri": "https://github.com/probita-ai/agent-work-layer/blob/main/SPEC.md#92-a2a",
+    "description": "Takes Work Orders and returns Work Reports with evidence (Agent Work Layer).",
+    "required": false,
+    "params": {
+      "order_specs": [
+        "awl/work-order@0.1",
+        "awl/work-order@0.2",
+        "awl/work-order@0.3",
+        "awl/work-order@0.4"
+      ],
+      "report_specs": [
+        "awl/work-report@0.1",
+        "awl/work-report@0.2",
+        "awl/work-report@0.3"
+      ]
+    }
+  }
+}

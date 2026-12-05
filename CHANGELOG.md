@@ -1,5 +1,17 @@
 # Changelog
 
+## python 0.7.0 — 2026-12-04
+
+### Added
+
+- The A2A binding (SPEC.md §9.2) in `agent_work_layer.a2a`, the same as `agent-work-layer/a2a` in 0.10.0. No A2A SDK: parts and tasks are A2A v0.3's JSON as plain dicts.
+  - `order_part`, `report_part` and `review_part` write documents as A2A data parts, and `read_parts` reads them back, checked; `check_review` checks a review alone.
+  - `task_state` and `task_status(order_id, state)` map AWL states to A2A task states.
+  - `agent_card_extension()` is the Agent Card entry a worker lists to say it takes Work Orders.
+  - `task_actions(order, state, attempts, task, worker)` runs the checks `recordTask` runs and returns the worker's actions (`accept`, `decline`, `submit`) for the caller to apply, since this package has no desk.
+- `AwlError`, with the TypeScript SDK's codes (`VALIDATION_FAILED`, `BAD_REQUEST`, `FORBIDDEN`) and the findings, and `STATES`, the order lifecycle states.
+- `scripts/python-a2a-fixture.ts` writes the parts, statuses and Agent Card entry the TypeScript SDK makes; the Python tests check they read and write the same JSON.
+
 ## 0.10.0 — 2026-11-12
 
 Both packages: `agent-work-layer` 0.10.0 and `agent-work-layer-mcp` 0.10.0. Spec v0.4; document formats are unchanged. New checks R17–R19 (SPEC.md §7.3) and the A2A binding (§9.2).

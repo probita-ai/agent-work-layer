@@ -1,6 +1,6 @@
 # agent-work-layer (Python)
 
-**Work Orders and Work Reports for AI agents, in Python.** Pydantic models for both documents and every validation rule from the [Agent Work Layer spec](https://github.com/probita-ai/agent-work-layer/blob/main/SPEC.md), with the same rule ids, kinds and paths as the TypeScript SDK.
+**Work Orders and Work Reports for AI agents, in Python.** Pydantic models for both documents, every validation rule and the A2A binding from the [Agent Work Layer spec](https://github.com/probita-ai/agent-work-layer/blob/main/SPEC.md), with the same rule ids, kinds and paths as the TypeScript SDK.
 
 A Work Order says what a job is and what it may use: goal, criteria, budget, deadline and allowed tools. A Work Report says what was done and proves it: evidence for each criterion, cost and tools used. The checks tell you whether a report holds up against its order.
 
@@ -83,6 +83,39 @@ assert validate_order(order) == []  # the validators accept models too
 
 `WorkOrder.model_validate(data)` and `WorkReport.model_validate(data)` parse documents. The models catch obvious mistakes as you build. The `validate_*` functions are the checks the spec defines.
 
+## Hand work over A2A
+
+`agent_work_layer.a2a` is the A2A binding ([SPEC.md §9.2](https://github.com/probita-ai/agent-work-layer/blob/main/SPEC.md#92-a2a)): one order is one A2A task, orders, reports and reviews travel as A2A data parts, and the manager keeps the order's record. Parts and tasks are A2A v0.3's JSON as plain dicts, so it works with any A2A client or server.
+
+```python
+from agent_work_layer import validate_report
+from agent_work_layer.a2a import (
+    agent_card_extension, order_part, read_parts, report_part, review_part, task_actions, task_status,
+)
+
+# Manager: send the order as the first message of a new task.
+message = {"role": "user", "messageId": "m1", "parts": [order_part(order)]}
+
+# Worker: list the extension in the Agent Card, read the order, and answer with a task.
+card_extensions = [agent_card_extension()]
+(received,) = read_parts(message["parts"]).orders     # checked: raises AwlError if invalid
+task = {
+    "id": "t1",
+    "status": task_status(received["id"], "submitted"),
+    "artifacts": [{"artifactId": "r1", "parts": [report_part(report)]}],  # report carries "attempt": 1
+}
+
+# Manager: turn the worker's task into actions on the order's record, then review.
+for action in task_actions(order, state="offered", attempts=0, task=task, worker=order.to):
+    if action.kind == "submit":
+        findings = validate_report(action.report, order)
+    ...                                               # apply "accept", "decline" or "submit" to your record
+reply = {"role": "user", "messageId": "m2", "taskId": "t1",
+         "parts": [review_part({"order_id": order.id, "decision": "approve"})]}
+```
+
+`task_actions` runs the checks the TypeScript SDK's `recordTask` runs before it changes the desk: the peer is the order's worker, each report carries the next `attempt`, is for this order and from this worker, and seeing the same task twice asks for nothing new. This package has no desk, so it returns the actions (`accept`, `decline` with the status text as its reason, `submit` with the report) for you to apply. The caller must have authenticated the A2A peer as the worker.
+
 ## Matches the TypeScript SDK
 
 Findings have the same rule ids, kinds and JSON Pointer paths as [`agent-work-layer`](https://www.npmjs.com/package/agent-work-layer) on npm, including its details:
@@ -95,7 +128,7 @@ The messages are worded differently, and schema findings (O1, R1, R11) can come 
 
 ## Not here yet
 
-The desk (lifecycle, permissions, storage) and the MCP server are in the TypeScript packages. This package covers the documents and the checks.
+The desk (lifecycle, permissions, storage) and the MCP server are in the TypeScript packages. This package covers the documents, the checks and the A2A binding.
 
 ## License
 

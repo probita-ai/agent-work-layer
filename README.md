@@ -44,7 +44,7 @@ Node.js 20.11 or later. ESM only. Types included. The Python package needs Pytho
 ```ts
 import { WorkDesk } from "agent-work-layer";
 
-const desk = new WorkDesk(); // in-memory; use FileStore, SqliteStore or your own DeskStore to persist
+const desk = new WorkDesk(); // in-memory; use FileStore, SqliteStore, PostgresStore or your own DeskStore to persist
 
 // Manager issues a job
 const { order } = await desk.create(
@@ -274,7 +274,7 @@ While `working`, the worker can post progress notes. They are recorded as events
 | Export | Purpose |
 |---|---|
 | `WorkDesk` | Runs the lifecycle: `create`, `accept`, `decline`, `start`, `progress`, `recordUsage` (from the gateway), `submitReport`, `answer`, `review`, `cancel`, `get`, `list`, `subOrders`, `held`, `trackRecord`, `waitForChange`, and `issuePass` when it issues passes. After approval: `recordCommit`, `settle` (worker) and `allowRetry` (manager) |
-| `MemoryStore`, `FileStore`, `SqliteStore`, `DeskStore` | Storage. Implement `DeskStore` (4 methods) to use a database |
+| `MemoryStore`, `FileStore`, `SqliteStore`, `PostgresStore`, `DeskStore` | Storage. Implement `DeskStore` (4 methods) to use another database |
 | `validateOrder`, `validateReport`, `validateChildOrder`, `validateChildBudgets`, `validateOwnCost`, `validateUsage`, `hasInvalid` | Spec checks, returning `Finding[]` |
 | `heldBySubOrders` | The budget an order's sub-orders hold, which it may not spend itself |
 | `isWorkOrder`, `isWorkReport` | Type guards |
@@ -309,18 +309,31 @@ import { WorkDesk, SqliteStore } from "agent-work-layer";
 const desk = new WorkDesk({ store: new SqliteStore("./awl.db") }); // or ":memory:"
 ```
 
+`PostgresStore` keeps them in a PostgreSQL table. Pass the client you already use: `pg`'s `Pool` or `Client`, Neon's serverless `Pool`, or PGlite. Anything with `query(text, values)` returning `{ rows }` works, so the package adds no driver:
+
+```ts
+import pg from "pg";
+import { WorkDesk, PostgresStore } from "agent-work-layer";
+
+const store = new PostgresStore(new pg.Pool({ connectionString: process.env.DATABASE_URL })); // table "awl_orders"
+await store.migrate(); // CREATE TABLE IF NOT EXISTS; or run PostgresStore.schema() in your own migrations
+const desk = new WorkDesk({ store });
+```
+
+Several desks can share the table: updates check the record's `last_seq` and `rev` in one statement, so a stale write fails with `CONFLICT`. Records are stored as `json`, which keeps their exact text and can be queried with `->>`. Pass `{ table: "myschema.awl_orders" }` to use another table.
+
 To use another database, implement `DeskStore`:
 
 ```ts
 import type { DeskStore, OrderRecord } from "agent-work-layer";
 
-class PostgresStore implements DeskStore {
-  async read(id: string): Promise<OrderRecord | null> { /* SELECT */ }
-  async insert(record: OrderRecord) { /* INSERT, throw AwlError("ALREADY_EXISTS") on conflict */ }
+class RedisStore implements DeskStore {
+  async read(id: string): Promise<OrderRecord | null> { /* GET */ }
+  async insert(record: OrderRecord) { /* SET NX, throw AwlError("ALREADY_EXISTS") when taken */ }
   async update(record: OrderRecord, expectedSeq: number, expectedRev?: number) {
-    /* UPDATE ... WHERE last_seq = expectedSeq AND rev = expectedRev, else AwlError("CONFLICT") */
+    /* replace only if last_seq = expectedSeq and rev = expectedRev, else AwlError("CONFLICT") */
   }
-  async list() { /* SELECT */ }
+  async list() { /* SCAN */ }
 }
 ```
 

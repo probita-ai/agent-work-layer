@@ -1,6 +1,6 @@
 {
   "name": "agent-work-layer-mcp",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "MCP server for Agent Work Layer: hand Work Orders between agent sessions and get checked Work Reports back.",
   "keywords": [
     "ai",
@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "agent-work-layer": "^0.10.0",
+    "agent-work-layer": "^0.11.0",
     "zod": "^4.6.7"
   },
   "publishConfig": {

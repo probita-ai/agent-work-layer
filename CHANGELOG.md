@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0 — 2026-12-04
+
+Both packages: `agent-work-layer` 0.11.0 and `agent-work-layer-mcp` 0.11.0. Spec v0.4; document formats are unchanged.
+
+### Added
+
+- `PostgresStore(client, { table? })` keeps a desk's orders in a PostgreSQL table. `client` is the one you already use: `pg`'s `Pool` or `Client`, Neon's serverless `Pool` or PGlite, or anything with `query(text, values)` returning `{ rows }`. The package adds no driver and still installs 7 packages.
+  - `await store.migrate()` creates the table (`awl_orders` by default) if it is missing; `PostgresStore.schema(table?)` returns the SQL for your own migrations.
+  - Several desks can share the table. `update` checks `last_seq` and `rev` in one `UPDATE ... RETURNING`, so a stale write fails with `CONFLICT`, and so does a stale write that records no event.
+  - Records are stored as `json`, not `jsonb`, so they keep their exact text, including `\u0000` in strings, and can still be queried with `->>`.
+  - New types `PostgresClient` and `PostgresStoreOptions`.
+- The store contract tests run on PGlite in `npm test`, and against a real PostgreSQL 17 through `pg` in a new CI job (`AWL_TEST_POSTGRES_URL`). Both are dev dependencies only.
+
+### Changed
+
+- `agent-work-layer-mcp` depends on `agent-work-layer` ^0.11.0.
+
 ## python 0.7.0 — 2026-12-04
 
 ### Added

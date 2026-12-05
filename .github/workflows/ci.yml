@@ -23,6 +23,33 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  # The store contract against a real PostgreSQL server through `pg`; `npm test` runs it on PGlite.
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: awl
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test test/store.test.ts
+        working-directory: packages/core
+        env:
+          AWL_TEST_POSTGRES_URL: postgres://postgres:awl@localhost:5432/postgres
+
   python:
     runs-on: ${{ matrix.os }}
     strategy:

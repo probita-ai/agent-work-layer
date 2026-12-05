@@ -184,3 +184,88 @@ export class SqliteStore implements DeskStore {
     this.db.close();
   }
 }
+
+/**
+ * The one method `PostgresStore` needs from a PostgreSQL client. `pg`'s `Pool` and `Client`, Neon's
+ * serverless `Pool` and PGlite all have it, so pass yours as is.
+ */
+export interface PostgresClient {
+  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+/** Options for `PostgresStore`. */
+export interface PostgresStoreOptions {
+  /** The table to use, optionally schema-qualified: lowercase letters, digits and `_`. Default `awl_orders`. */
+  table?: string;
+}
+
+const TABLE_NAME = /^[a-z_][a-z0-9_]{0,62}(\.[a-z_][a-z0-9_]{0,62})?$/;
+
+/**
+ * One PostgreSQL table, through a client you pass in, so the package adds no driver. Call `migrate()`
+ * once to create the table, or run `PostgresStore.schema()` with your own migrations. Several desks may
+ * share the table; the CONFLICT check is atomic (`UPDATE ... WHERE last_seq = $ AND rev = $`). Records
+ * are kept as `json`, which keeps their exact text and can still be queried with `->>`.
+ */
+export class PostgresStore implements DeskStore {
+  readonly client: PostgresClient;
+  readonly table: string;
+
+  constructor(client: PostgresClient, options: PostgresStoreOptions = {}) {
+    const table = options.table ?? "awl_orders";
+    if (!TABLE_NAME.test(table)) {
+      throw new AwlError("BAD_REQUEST", `table "${table}" must be lowercase letters, digits and _, optionally schema.table`);
+    }
+    this.client = client;
+    this.table = table;
+  }
+
+  /** The SQL that creates the table, for teams that run their own migrations. */
+  static schema(table = "awl_orders"): string {
+    if (!TABLE_NAME.test(table)) throw new AwlError("BAD_REQUEST", `table "${table}" must be lowercase letters, digits and _`);
+    return `CREATE TABLE IF NOT EXISTS ${table} (
+  id text PRIMARY KEY,
+  last_seq integer NOT NULL,
+  rev integer NOT NULL DEFAULT 0,
+  record json NOT NULL
+)`;
+  }
+
+  /** Creates the table if it does not exist. Safe to run on every start. */
+  async migrate() {
+    await this.client.query(PostgresStore.schema(this.table));
+  }
+
+  async read(id: string): Promise<OrderRecord | null> {
+    const { rows } = await this.client.query(`SELECT record FROM ${this.table} WHERE id = $1`, [id]);
+    return rows.length ? parseRecord((rows[0] as { record: unknown }).record) : null;
+  }
+
+  async insert(record: OrderRecord) {
+    const { rows } = await this.client.query(
+      `INSERT INTO ${this.table} (id, last_seq, rev, record) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [record.order.id, lastSeq(record), record.rev ?? 0, JSON.stringify(record)],
+    );
+    if (!rows.length) throw new AwlError("ALREADY_EXISTS", `order "${record.order.id}" already exists`);
+  }
+
+  async update(record: OrderRecord, expectedSeq: number, expectedRev?: number) {
+    const values: unknown[] = [lastSeq(record), record.rev ?? 0, JSON.stringify(record), record.order.id, expectedSeq];
+    if (expectedRev !== undefined) values.push(expectedRev);
+    const { rows } = await this.client.query(
+      `UPDATE ${this.table} SET last_seq = $1, rev = $2, record = $3 WHERE id = $4 AND last_seq = $5${expectedRev === undefined ? "" : " AND rev = $6"} RETURNING id`,
+      values,
+    );
+    if (rows.length) return;
+    if (!(await this.read(record.order.id))) throw new AwlError("NOT_FOUND", `no order "${record.order.id}"`);
+    throw new AwlError("CONFLICT", `order "${record.order.id}" changed since it was read`);
+  }
+
+  async list() {
+    const { rows } = await this.client.query(`SELECT record FROM ${this.table} ORDER BY id`);
+    return rows.map((r) => parseRecord((r as { record: unknown }).record));
+  }
+}
+
+/** Drivers return a `json` column either as text or already parsed. */
+const parseRecord = (value: unknown): OrderRecord => (typeof value === "string" ? JSON.parse(value) : clone(value)) as OrderRecord;

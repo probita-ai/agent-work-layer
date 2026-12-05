@@ -1,6 +1,6 @@
 {
   "name": "agent-work-layer",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Work Orders and Work Reports for AI agents: a typed SDK, validator and lifecycle desk. The MCP server is in agent-work-layer-mcp.",
   "keywords": [
     "ai",
@@ -76,7 +76,10 @@
     "url": "https://github.com/probita-ai/agent-work-layer/issues"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "typescript": "^7.0.2"
   }
 }

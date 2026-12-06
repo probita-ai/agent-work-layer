@@ -309,20 +309,46 @@ import { WorkDesk, SqliteStore } from "agent-work-layer";
 const desk = new WorkDesk({ store: new SqliteStore("./awl.db") }); // or ":memory:"
 ```
 
-To use another database, implement `DeskStore`:
+To use another database, implement `DeskStore`. `update` must refuse a stale write in the same statement that makes it, so desks sharing the database can't overwrite each other. For example, PostgreSQL with `pg`:
 
 ```ts
+import type pg from "pg";
+import { AwlError } from "agent-work-layer";
 import type { DeskStore, OrderRecord } from "agent-work-layer";
 
+// CREATE TABLE awl_orders (id text PRIMARY KEY, last_seq int NOT NULL, rev int NOT NULL, record json NOT NULL);
+const lastSeq = (r: OrderRecord) => r.events.at(-1)?.seq ?? 0;
+
 class PostgresStore implements DeskStore {
-  async read(id: string): Promise<OrderRecord | null> { /* SELECT */ }
-  async insert(record: OrderRecord) { /* INSERT, throw AwlError("ALREADY_EXISTS") on conflict */ }
-  async update(record: OrderRecord, expectedSeq: number, expectedRev?: number) {
-    /* UPDATE ... WHERE last_seq = expectedSeq AND rev = expectedRev, else AwlError("CONFLICT") */
+  db: pg.Pool;
+  constructor(db: pg.Pool) { this.db = db; }
+
+  async read(id: string) {
+    const { rows } = await this.db.query("SELECT record FROM awl_orders WHERE id = $1", [id]);
+    return (rows[0]?.record as OrderRecord) ?? null;
   }
-  async list() { /* SELECT */ }
+  async insert(r: OrderRecord) {
+    const { rows } = await this.db.query(
+      "INSERT INTO awl_orders VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id",
+      [r.order.id, lastSeq(r), r.rev ?? 0, JSON.stringify(r)]);
+    if (!rows.length) throw new AwlError("ALREADY_EXISTS", `order "${r.order.id}" already exists`);
+  }
+  async update(r: OrderRecord, expectedSeq: number, expectedRev = 0) {
+    const { rows } = await this.db.query(
+      "UPDATE awl_orders SET last_seq = $1, rev = $2, record = $3 WHERE id = $4 AND last_seq = $5 AND rev = $6 RETURNING id",
+      [lastSeq(r), r.rev ?? 0, JSON.stringify(r), r.order.id, expectedSeq, expectedRev]);
+    if (rows.length) return;
+    if (!(await this.read(r.order.id))) throw new AwlError("NOT_FOUND", `no order "${r.order.id}"`);
+    throw new AwlError("CONFLICT", `order "${r.order.id}" changed since it was read`); // re-read and retry
+  }
+  async list() {
+    const { rows } = await this.db.query("SELECT record FROM awl_orders ORDER BY id");
+    return rows.map((row) => row.record as OrderRecord);
+  }
 }
 ```
+
+The record is stored as `json`, not `jsonb`, which keeps its exact text; `jsonb` refuses strings containing `\u0000`, which a report could hold.
 
 ## Production notes
 

@@ -19,7 +19,6 @@ AWL is at spec v0.4 (packages 0.10). The goal is a small format that many agent 
 ## Implementations
 
 - Python SDK: models, validation and the A2A binding are in [`python/`](python/). The desk and an MCP server in Python. *help wanted*
-- Database stores: PostgreSQL, SQLite, Redis. *help wanted*
 
 ## Integrations
 
